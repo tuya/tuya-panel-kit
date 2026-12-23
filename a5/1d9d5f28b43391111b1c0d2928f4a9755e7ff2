@@ -1,0 +1,26 @@
+.github/scripts/release.test.mjs
+  s_8e9238fc9542a7::t_5133cf27a19102 1-72
+.github/workflows/npm-release.yml
+  s_8e9238fc9542a7::t_1b54117cc29619 1-131
+.github/scripts/release.mjs
+  s_8e9238fc9542a7::t_1b54117cc29619 1-61,63-89
+  s_8e9238fc9542a7::t_15c6f7d089270a 62
+docs/npm-release.md
+  s_8e9238fc9542a7::t_5133cf27a19102 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a51d9d5f28b43391111b1c0d2928f4a9755e7ff2",
+  "prompts": {},
+  "sessions": {
+    "s_8e9238fc9542a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a1fc-6361-7131-9d78-1607865cb1c7",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "muhai <muhai.li@tuya.com>"
+    }
+  }
+}
