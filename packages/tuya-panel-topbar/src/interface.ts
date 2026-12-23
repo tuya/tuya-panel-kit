@@ -5,6 +5,7 @@ import {
   TextStyle,
   GestureResponderEvent,
   ImageSourcePropType,
+  LayoutChangeEvent,
 } from 'react-native';
 import { IconFontProps, TYTextProps } from 'tuya-panel-kit';
 
@@ -152,6 +153,7 @@ export interface ITopBarContentProps {
 }
 
 export interface ITopBarContainerProps {
+  onLayout?: (event: LayoutChangeEvent) => void;
   /**
    * @description.zh TopBar.Container 的容器样式 内部处理了IOS、IPhoneX及安卓端三种StatusBar的情况，如果不需要StatusBar可以自行定义样式。
    * @description.en The container style of the top toolbar internally handles the three StatusBar situations of iOS versions below and above iPhoneX, and Android. You can also define your own style.

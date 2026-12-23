@@ -291,6 +291,8 @@ const tips = {
 /**
  * Dialog 弹窗
  */
+export const dialogDesignWidths = { basic: 311, dark: 311, system: 271 };
+
 const dialog = {
   type: 'basic', // Enum: basic | dark | system
 
@@ -298,7 +300,7 @@ const dialog = {
    * @desc 默认风格
    */
   basic: {
-    width: cx(311), // 弹窗容器宽度
+    width: cx(dialogDesignWidths.basic), // 弹窗容器宽度
     bg: '#fff', // 弹窗背景色
     radius: cx(16), // 弹窗容器圆角
     cellHeight: 55, // 列表高度（头部、底部）
@@ -323,7 +325,7 @@ const dialog = {
    * @desc 黑色主题
    */
   dark: {
-    width: cx(311), // 弹窗容器宽度
+    width: cx(dialogDesignWidths.dark), // 弹窗容器宽度
     bg: '#1a1a1a', // 弹窗背景色
     radius: cx(16), // 弹窗容器圆角
     cellHeight: 55, // 列表高度（头部、底部）
@@ -349,7 +351,7 @@ const dialog = {
    * @desc 系统风格
    */
   system: {
-    width: cx(271), // 弹窗容器宽度
+    width: cx(dialogDesignWidths.system), // 弹窗容器宽度
     bg: '#fff', // 背景色
     radius: cx(14), // 弹窗容器圆角
     cellHeight: 48, // 列表高度（头部、底部）

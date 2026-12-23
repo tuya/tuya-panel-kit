@@ -3,12 +3,25 @@ import { RatioUtils } from '../../utils';
 const { convertX: cx } = RatioUtils;
 export const BASERADIUS = 24;
 
+const designWidths = {
+  primary: 343,
+  primaryGradient: 343,
+  primaryBorder: 343,
+  normal: 150,
+  small: 56,
+};
+
+export const getDefaultWidth = (type, windowWidth) => {
+  const width = designWidths[type];
+  return Number.isFinite(windowWidth) && windowWidth > 0 ? (width * windowWidth) / 375 : cx(width);
+};
+
 export const BASELAYOUT = {
   height: 48,
   smallHeight: 28,
-  largeWidth: cx(343),
-  normalWidth: cx(150),
-  smallWidth: cx(56),
+  largeWidth: getDefaultWidth('primary'),
+  normalWidth: getDefaultWidth('normal'),
+  smallWidth: getDefaultWidth('small'),
   border: {
     borderRadius: BASERADIUS,
   },

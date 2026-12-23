@@ -11,9 +11,18 @@ import {
 import color from 'color';
 import PropTypes from 'prop-types';
 import Svg, { Rect } from 'react-native-svg';
-import { ACTIVEOPACITY, STYLES, mergeActions, LOADINGSIZE, ACTIONS, BASERADIUS } from './config';
+import {
+  ACTIVEOPACITY,
+  STYLES,
+  mergeActions,
+  LOADINGSIZE,
+  ACTIONS,
+  BASERADIUS,
+  getDefaultWidth,
+} from './config';
 import TYText from '../TYText';
 import Loading from './loading';
+import { getIphoneDuoWindow } from '../popup/iphoneDuo';
 import LinearGradient from '../gradient/linear-gradient';
 import { RatioUtils } from '../../utils';
 
@@ -33,6 +42,7 @@ const styles = StyleSheet.create({
 
 export default class BrickButton extends React.PureComponent {
   static propTypes = {
+    duoWidth: PropTypes.number,
     /**
      * 容器样式
      */
@@ -112,6 +122,7 @@ export default class BrickButton extends React.PureComponent {
   };
 
   static defaultProps = {
+    duoWidth: undefined,
     style: {},
     onPress: () => {},
     onChange: () => {},
@@ -187,10 +198,10 @@ export default class BrickButton extends React.PureComponent {
       layout: { width, height },
     },
   }) => {
-    // this.measureText();
-    this.setState({
-      layout: { ...this.state.layout, width, height },
-      init: true,
+    this.setState(state => {
+      const sameSize = state.layout.width === width && state.layout.height === height;
+      if (this.props.duoWidth !== undefined && state.init && sameSize) return null;
+      return { layout: { ...state.layout, width, height }, init: true };
     });
   };
 
@@ -222,7 +233,8 @@ export default class BrickButton extends React.PureComponent {
 
   measureIsTextSizeToSmall = () => {
     const { width: w } = this.state.layout;
-    const minWidth = STYLES.small.style.width;
+    const window = this.props.duoWidth === undefined ? null : getIphoneDuoWindow();
+    const minWidth = window ? getDefaultWidth('small', window.width) : STYLES.small.style.width;
     return w <= minWidth;
   };
 
@@ -300,7 +312,7 @@ export default class BrickButton extends React.PureComponent {
   };
 
   render() {
-    const { type, style, loading, disabled, underlayColor, activeOpacity } = this.props;
+    const { type, style, loading, disabled, underlayColor, activeOpacity, duoWidth } = this.props;
     const { layout, showUnderlay } = this.state;
     const {
       wrapper,
@@ -310,6 +322,14 @@ export default class BrickButton extends React.PureComponent {
       backgroundColor,
     } = this.getLayoutStyle();
     const { width, height } = layout;
+    const responsive = duoWidth !== undefined;
+    // Size the touchable from the current width and let its child fill that width.
+    const responsiveSize = responsive && {
+      width: duoWidth,
+      ...(wrapper.minWidth === undefined ? {} : { minWidth: wrapper.minWidth }),
+      ...(wrapper.maxWidth === undefined ? {} : { maxWidth: wrapper.maxWidth }),
+    };
+    const fillWidth = responsive && { width: '100%', minWidth: undefined, maxWidth: undefined };
     const radius = typeof wrapper.borderRadius !== 'undefined' ? wrapper.borderRadius : BASERADIUS;
     const events = mergeActions(ACTIONS, this.onChange);
     const fill =
@@ -325,9 +345,12 @@ export default class BrickButton extends React.PureComponent {
         disabled={disabled}
         underlayColor={underlayColor}
         {...events}
-        style={[style, { width: layout.width, height: layout.height }]}
+        style={[style, { width, height }, responsiveSize]}
       >
-        <View style={[wrapper, { backgroundColor, borderColor }]} onLayout={this.onLayout}>
+        <View
+          style={[wrapper, fillWidth, { backgroundColor, borderColor }]}
+          onLayout={this.onLayout}
+        >
           {type === 'primaryGradient' && !disabled && this.renderLinearGradient(radius)}
           {this.renderLoadingView()}
           {this.renderContentTextView(

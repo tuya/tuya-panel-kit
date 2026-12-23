@@ -36,6 +36,7 @@ export default class TopBar extends PureComponent {
     const {
       style, // from topbar.container
       contentStyle, // from topbar.container
+      onLayout, // from topbar.container
       background, // from topbar.container
       color,
       leftActions,
@@ -44,7 +45,12 @@ export default class TopBar extends PureComponent {
       ...contentProps
     } = this.props;
     return (
-      <TopBar.Container style={style} contentStyle={contentStyle} background={background}>
+      <TopBar.Container
+        style={style}
+        contentStyle={contentStyle}
+        background={background}
+        onLayout={onLayout}
+      >
         {leftActions ? (
           leftActions.map((item, k) => <TopBar.Action key={k} color={color} {...item} />)
         ) : (

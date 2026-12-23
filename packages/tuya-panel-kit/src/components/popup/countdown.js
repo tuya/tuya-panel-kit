@@ -6,6 +6,7 @@ import PropTypes from 'prop-types';
 import Picker from '../picker-view';
 import { CoreUtils, NumberUtils, RatioUtils, ThemeUtils } from '../../utils';
 import withSkeleton from './withSkeleton';
+import { getIphoneDuoWindow } from './iphoneDuo';
 import {
   StyledCountdownContainer,
   StyledOverview,
@@ -16,7 +17,7 @@ import {
 
 const { toFixed } = CoreUtils;
 const { range, inMaxMin } = NumberUtils;
-const { isIos, width, convertX: cx } = RatioUtils;
+const { isIos, width: initialWidth, convertX: cx } = RatioUtils;
 const { getTheme, ThemeConsumer } = ThemeUtils;
 
 class CountdownPopup extends React.Component {
@@ -124,14 +125,16 @@ class CountdownPopup extends React.Component {
       this.RemainMinutes = range(0, remainMinutes + 1, props.step); // 选中最大小时时剩余的分钟
       this.shiftMinutes = range(shiftMinutes, 60, props.step); // 选中最小小时时剩余的分钟
     }
-    this.state = {
-      hour: this.getHour(props),
-      minute: this.getMinute(props),
-    };
-    props._onDataChange({
-      ...this.state,
-      value: this.state.hour * 60 + this.state.minute,
-    });
+    const window = getIphoneDuoWindow();
+    this.isIphoneDuo = !!window;
+    const layoutWidth =
+      this.isIphoneDuo && Number.isFinite(window.width) && window.width > 0
+        ? window.width
+        : initialWidth;
+    const hour = this.getHour(props);
+    const minute = this.getMinute(props);
+    this.state = { hour, minute, layoutWidth };
+    props._onDataChange({ hour, minute, value: hour * 60 + minute });
   }
 
   componentWillReceiveProps(nextProps) {
@@ -145,12 +148,19 @@ class CountdownPopup extends React.Component {
 
   componentDidUpdate(prevProps) {
     if (prevProps.switchValue !== this.props.switchValue) {
+      const { hour, minute } = this.state;
       const data = this.props.switchValue
-        ? { ...this.state, value: this.state.hour * 60 + this.state.minute }
+        ? { hour, minute, value: hour * 60 + minute }
         : { hour: 0, minute: 0, value: 0 };
       this.props._onDataChange(data);
     }
   }
+
+  handleLayout = ({ nativeEvent: { layout } }) => {
+    const { width } = layout;
+    if (!Number.isFinite(width) || width <= 0) return;
+    this.setState(({ layoutWidth }) => (layoutWidth === width ? null : { layoutWidth: width }));
+  };
 
   getHour(props) {
     const { onlyone, value, max } = props;
@@ -186,12 +196,9 @@ class CountdownPopup extends React.Component {
 
   handleMinuteChange = minute => {
     const { onValueChange, _onDataChange } = this.props;
+    const { hour } = this.state;
     this.setState({ minute });
-    const data = {
-      ...this.state,
-      minute,
-      value: this.state.hour * 60 + minute,
-    };
+    const data = { hour, minute, value: hour * 60 + minute };
     onValueChange && onValueChange(data);
     _onDataChange && _onDataChange(data);
   };
@@ -207,6 +214,7 @@ class CountdownPopup extends React.Component {
       minuteUnitStyle,
       ...rest
     } = this.props;
+    const { layoutWidth: width } = this.state;
     return (
       <ThemeConsumer>
         {globalTheme => {
@@ -215,6 +223,7 @@ class CountdownPopup extends React.Component {
           const countUnitColor = pickerUnitColor || getTheme(countdownTheme, 'popup.cellFontColor');
           return (
             <StyledCountdownContainer
+              onLayout={this.isIphoneDuo ? this.handleLayout : undefined}
               style={[countdownWrapperStyle, !switchValue && { opacity: 0.6 }]}
               pointerEvents={!switchValue ? 'none' : 'auto'}
             >
@@ -263,6 +272,7 @@ class CountdownPopup extends React.Component {
       minuteUnitStyle,
       ...rest
     } = this.props;
+    const { layoutWidth: width } = this.state;
     const isMaxHour = this.state.hour === parseInt(max / 60, 10);
     const isMinHour = this.state.hour === parseInt(min / 60, 10);
     let minuteValues;
@@ -283,6 +293,7 @@ class CountdownPopup extends React.Component {
           const countUnitColor = pickerUnitColor || getTheme(countdownTheme, 'popup.cellFontColor');
           return (
             <StyledCountdownContainer
+              onLayout={this.isIphoneDuo ? this.handleLayout : undefined}
               style={StyleSheet.flatten([countdownWrapperStyle, !switchValue && { opacity: 0.6 }])}
               pointerEvents={!switchValue ? 'none' : 'auto'}
             >

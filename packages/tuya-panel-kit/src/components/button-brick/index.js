@@ -1,8 +1,10 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { ColorPropType } from 'react-native';
+import { ColorPropType, StyleSheet } from 'react-native';
 import Button from './button';
+import { getDefaultWidth } from './config';
 import { ThemeUtils } from '../../utils';
+import { getIphoneDuoWindow, IphoneDuoViewport } from '../popup/iphoneDuo';
 
 const { getTheme, ThemeConsumer, parseToStyle } = ThemeUtils;
 const keysNeedToMerge = {
@@ -83,7 +85,22 @@ const ThemedBrickButton = props => {
             color: brand,
           };
         }
-        return <Button {...themedProps} {...rest} />;
+        const buttonProps = { ...themedProps, ...rest };
+        if (!getIphoneDuoWindow()) return <Button {...buttonProps} />;
+
+        const { width } = StyleSheet.flatten(buttonProps.wrapperStyle) || {};
+        return (
+          <IphoneDuoViewport>
+            {window => (
+              <Button
+                {...buttonProps}
+                duoWidth={
+                  width === undefined ? getDefaultWidth(type || 'primary', window.width) : undefined
+                }
+              />
+            )}
+          </IphoneDuoViewport>
+        );
       }}
     </ThemeConsumer>
   );
