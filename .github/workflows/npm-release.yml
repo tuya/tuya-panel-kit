@@ -159,7 +159,7 @@ jobs:
         env:
           PUBLISHED_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          packages=(artifact/*.tgz)
+          packages=(./artifact/*.tgz)
           test "${#packages[@]}" -eq 1 && test -f "${packages[0]}"
           node .github/scripts/release.mjs --verify-tarball "${packages[0]}"
 
@@ -169,7 +169,7 @@ jobs:
         run: |
           test -n "$NODE_AUTH_TOKEN" || { echo 'Configure the NPM_TOKEN repository secret'; exit 1; }
           if [ "$CHANNEL" = beta ]; then tag=beta; else tag=latest; fi
-          packages=(artifact/*.tgz)
+          packages=(./artifact/*.tgz)
           npm publish "${packages[0]}" --ignore-scripts --access public --tag "$tag" --registry=https://registry.npmjs.org
 
       - name: Record published version
