@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findPackage, normalizeLock, selectVersion, validateSource } from './release.mjs';
+import { findPackage, normalizeLock, selectVersion, validateSource, verifyPackedManifest } from './release.mjs';
 
 const metadata = versions => ({ versions: Object.fromEntries(versions.map(v => [v, {}])) });
 
@@ -49,6 +49,32 @@ test('stable is restricted to main; beta can select another branch', () => {
   assert.throws(() => validateSource('release', 'refs/tags/main', 'main'));
   assert.throws(() => validateSource('beta', 'refs/heads/feature', 'main'));
   assert.throws(() => validateSource('beta', 'refs/heads/main', 'refs/tags/v1'));
+});
+test('PR beta resolves the upstream PR head ref and overrides the branch input', () => {
+  assert.equal(validateSource('beta', 'refs/heads/main', 'main', '205'), 'refs/pull/205/head');
+  assert.equal(validateSource('beta', 'refs/heads/main', '', '205'), 'refs/pull/205/head');
+  assert.equal(validateSource('beta', 'refs/heads/main', 'feature/button'), 'refs/heads/feature/button');
+  assert.equal(validateSource('release', 'refs/heads/main', 'main'), 'refs/heads/main');
+});
+test('PR input cannot bypass the main workflow or stable release restrictions', () => {
+  assert.throws(() => validateSource('release', 'refs/heads/main', 'main', '205'), /only publish beta/);
+  assert.throws(() => validateSource('beta', 'refs/heads/feature', 'main', '205'), /from main/);
+  for (const value of ['0', '-1', '0205', '205/head', '205\n', '205\ninvalid=x', 'https://github.com/tuya/tuya-panel-kit/pull/205']) {
+    assert.throws(() => validateSource('beta', 'refs/heads/main', 'main', value), /positive PR number/);
+  }
+});
+test('isolated publisher checks package identity and rejects dist-tag or registry overrides', () => {
+  const manifest = { name: 'tuya-panel-kit', version: '4.10.4-beta.0' };
+  const verify = pkg => verifyPackedManifest(pkg, manifest.name, manifest.version, 'beta');
+  verify(manifest);
+  verify({ ...manifest, publishConfig: { registry: 'https://registry.npmjs.org' } });
+  assert.throws(() => verify({ ...manifest, name: 'another-package' }));
+  assert.throws(() => verify({ ...manifest, version: '4.10.5' }));
+  assert.throws(() => verify({ ...manifest, private: true }));
+  assert.throws(() => verify({ ...manifest, publishConfig: { registry: 'https://example.com' } }));
+  assert.throws(() => verify({ ...manifest, publishConfig: { tag: 'latest' } }));
+  assert.throws(() => verify({ ...manifest, publishConfig: { access: 'restricted' } }));
+  assert.throws(() => verify({ ...manifest, publishConfig: { ignoreScripts: false } }));
 });
 test('package selection rejects private packages and paths outside workspaces', () => {
   const root = mkdtempSync(join(tmpdir(), 'npm-release-'));
