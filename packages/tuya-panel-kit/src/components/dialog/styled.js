@@ -30,7 +30,7 @@ const {
 /**
  * Common Dialog Variants
  */
-const DialogCard = styled(({ dialogWindowWidth, ...props }) => <View {...props} />)`
+const DialogCard = styled(View)`
   width: ${width}px;
   align-self: center;
   align-items: center;
@@ -40,12 +40,16 @@ const DialogCard = styled(({ dialogWindowWidth, ...props }) => <View {...props} 
   background-color: ${bgColor};
 `;
 
+const DuoDialogCard = DialogCard.withComponent(({ dialogWindowWidth, innerRef, ...props }) => (
+  <View {...props} ref={innerRef} />
+));
+
 export const StyledContainer = props => {
   if (!getIphoneDuoWindow()) return <DialogCard {...props} />;
 
   return (
     <IphoneDuoViewport>
-      {window => <DialogCard {...props} dialogWindowWidth={window.width} />}
+      {window => <DuoDialogCard {...props} dialogWindowWidth={window.width} />}
     </IphoneDuoViewport>
   );
 };

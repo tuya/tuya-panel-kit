@@ -329,7 +329,9 @@ export default class BrickButton extends React.PureComponent {
       ...(wrapper.minWidth === undefined ? {} : { minWidth: wrapper.minWidth }),
       ...(wrapper.maxWidth === undefined ? {} : { maxWidth: wrapper.maxWidth }),
     };
-    const fillWidth = responsive && { width: '100%', minWidth: undefined, maxWidth: undefined };
+    const fillWidth = { width: '100%', minWidth: undefined, maxWidth: undefined };
+    const measuredSize = { width, height };
+    const wrapperColors = { backgroundColor, borderColor };
     const radius = typeof wrapper.borderRadius !== 'undefined' ? wrapper.borderRadius : BASERADIUS;
     const events = mergeActions(ACTIONS, this.onChange);
     const fill =
@@ -345,10 +347,10 @@ export default class BrickButton extends React.PureComponent {
         disabled={disabled}
         underlayColor={underlayColor}
         {...events}
-        style={[style, { width, height }, responsiveSize]}
+        style={responsive ? [style, measuredSize, responsiveSize] : [style, measuredSize]}
       >
         <View
-          style={[wrapper, fillWidth, { backgroundColor, borderColor }]}
+          style={responsive ? [wrapper, fillWidth, wrapperColors] : [wrapper, wrapperColors]}
           onLayout={this.onLayout}
         >
           {type === 'primaryGradient' && !disabled && this.renderLinearGradient(radius)}

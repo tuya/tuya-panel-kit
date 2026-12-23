@@ -1,4 +1,5 @@
 import { StyleProp, ViewStyle, TextStyle, ImageStyle } from 'react-native';
+import type { DevInfo } from '../react-navigation/interface';
 
 export interface StopsProps {
   offset: string;
@@ -130,6 +131,7 @@ export interface IFullViewProps {
   theme?: GlobalTheme;
   appOnline?: boolean;
   deviceOnline?: boolean;
+  devInfo?: DevInfo;
   showOfflineView?: boolean;
 }
 
