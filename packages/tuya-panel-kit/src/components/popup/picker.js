@@ -1,9 +1,10 @@
 import React from 'react';
-import { ColorPropType, ViewPropTypes, StyleSheet } from 'react-native';
+import { ColorPropType, View, ViewPropTypes, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import { CoreUtils, RatioUtils, ThemeUtils } from '../../utils';
 import Picker from '../picker-view';
 import withSkeleton from './withSkeleton';
+import { getIphoneDuoWindow } from './iphoneDuo';
 import { StyledPickerContainer, StyledPickerUnit, StyledPickerUnitText } from './styled';
 
 const { get } = CoreUtils;
@@ -88,6 +89,7 @@ class PickerPopup extends React.PureComponent {
 
   constructor(props) {
     super(props);
+    this.iphoneDuoWindow = getIphoneDuoWindow();
     const hasValue = typeof props.value !== 'undefined';
     let value;
     if (this.props.singlePicker) {
@@ -122,16 +124,26 @@ class PickerPopup extends React.PureComponent {
     _onDataChange && _onDataChange(newValue, idx);
   };
 
-  renderLabel = (data, idx, allDatas) => {
+  renderLabel = (idx, columnCount, duoColumnWidth) => {
     const { label, labelOffset, pickerUnitColor } = this.props;
     const { height, width } = this.state;
     if (!label) return null;
     if (!height || !width) return null;
     const realLabel = Array.isArray(label) ? label[idx] : label;
-    const left = (width - 60) / (2 * allDatas.length) + labelOffset;
+    const left = this.iphoneDuoWindow
+      ? Math.max(0, Math.min(duoColumnWidth, duoColumnWidth / 2 + labelOffset))
+      : (width - 60) / (2 * columnCount) + labelOffset;
+    const style = this.iphoneDuoWindow
+      ? { height, left, maxWidth: duoColumnWidth - left }
+      : { height, left, zIndex: 2 };
     return (
-      <StyledPickerUnit style={{ height, left, zIndex: 2 }}>
-        <StyledPickerUnitText pickerUnitColor={pickerUnitColor}>{realLabel}</StyledPickerUnitText>
+      <StyledPickerUnit style={style} pointerEvents={this.iphoneDuoWindow ? 'none' : undefined}>
+        <StyledPickerUnitText
+          numberOfLines={this.iphoneDuoWindow ? 1 : undefined}
+          pickerUnitColor={pickerUnitColor}
+        >
+          {realLabel}
+        </StyledPickerUnitText>
       </StyledPickerUnit>
     );
   };
@@ -162,22 +174,29 @@ class PickerPopup extends React.PureComponent {
     } else {
       pickerFontSize = cx(24);
     }
+    const availableWidth = this.state.width || (this.iphoneDuoWindow && this.iphoneDuoWindow.width);
+    const duoColumnWidth =
+      this.iphoneDuoWindow && pickerDatas.length
+        ? Math.max(0, availableWidth - spacing) / pickerDatas.length
+        : null;
+    const columnStyle = this.iphoneDuoWindow ? undefined : pickerWrapperStyle;
     return (
       <ThemeConsumer>
         {globalTheme => {
           const pickerTheme = { ...this.props, theme: globalTheme };
           const pickerColor = pickerFontColor || getTheme(pickerTheme, 'popup.cellFontColor');
           return pickerDatas.map((data, idx) => {
+            const unit = this.renderLabel(idx, pickerDatas.length, duoColumnWidth);
             return (
               // eslint-disable-next-line react/no-array-index-key
               <StyledPickerContainer
                 style={[
                   !isIos && { height: cx(254), paddingTop: cx(32), paddingBottom: cx(32) },
-                  pickerWrapperStyle,
+                  columnStyle,
                 ]}
                 key={idx}
               >
-                {this.renderLabel(data, idx, pickerDatas)}
+                {!this.iphoneDuoWindow && unit}
                 <Picker
                   theme={{ fontColor: pickerColor, fontSize: pickerFontSize }}
                   {...props}
@@ -186,13 +205,16 @@ class PickerPopup extends React.PureComponent {
                   style={StyleSheet.flatten([
                     pickerStyle,
                     {
-                      width: (RatioUtils.winWidth - spacing) / pickerDatas.length,
+                      width: this.iphoneDuoWindow
+                        ? duoColumnWidth
+                        : (RatioUtils.winWidth - spacing) / pickerDatas.length,
                       backgroundColor: getTheme(pickerTheme, 'popup.cellBg') || '#fff',
                     },
                   ])}
                 >
                   {this.renderPickerItem(data, idx, pickerDatas)}
                 </Picker>
+                {this.iphoneDuoWindow && unit}
               </StyledPickerContainer>
             );
           });
@@ -203,14 +225,26 @@ class PickerPopup extends React.PureComponent {
 
   render() {
     const { switchValue, pickerWrapperStyle } = this.props;
+    const style = this.iphoneDuoWindow
+      ? [{ flexDirection: 'column' }, pickerWrapperStyle]
+      : pickerWrapperStyle;
     return (
       <StyledPickerContainer
-        style={pickerWrapperStyle}
-        onLayout={this.onLayout}
+        style={style}
+        onLayout={this.iphoneDuoWindow ? undefined : this.onLayout}
         disabled={!switchValue}
         pointerEvents={!switchValue ? 'none' : 'auto'}
       >
-        {this.renderPickers()}
+        {this.iphoneDuoWindow ? (
+          <View
+            style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'center' }}
+            onLayout={this.onLayout}
+          >
+            {this.renderPickers()}
+          </View>
+        ) : (
+          this.renderPickers()
+        )}
       </StyledPickerContainer>
     );
   }

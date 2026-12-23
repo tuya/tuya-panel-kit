@@ -3,6 +3,7 @@ import React, { Component } from 'react';
 import { View, ViewPropTypes } from 'react-native';
 import { NumberUtils } from '../../utils';
 import withSkeleton from './withSkeleton';
+import { getIphoneDuoWindow } from './iphoneDuo';
 import {
   StyledSliderContent,
   StyledSliderContainer,
@@ -12,6 +13,9 @@ import {
 } from './styled';
 
 const { scaleNumber, inMaxMin } = NumberUtils;
+const duoRowStyle = { alignSelf: 'stretch', paddingHorizontal: 16 };
+const duoDisplayStyle = { width: '54%', flexShrink: 1 };
+const duoSliderStyle = { width: '59%' };
 
 class NumberSelectorPopup extends Component {
   static propTypes = {
@@ -91,6 +95,7 @@ class NumberSelectorPopup extends Component {
     this._interval = null;
     this._stepLevel = 1;
     this._pressInTime = null;
+    this.isIphoneDuo = !!getIphoneDuoWindow();
     this.state = {
       value: props.value,
     };
@@ -227,10 +232,17 @@ class NumberSelectorPopup extends Component {
       ...sliderProps
     } = this.props;
     const opacityStyle = { opacity: switchValue ? 1 : 0.6 };
+    const valueTextStyle = this.isIphoneDuo
+      ? [opacityStyle, duoDisplayStyle, valueStyle]
+      : [opacityStyle, valueStyle];
     let content;
     switch (type) {
       case 'slider':
         {
+          const sliderStyle = sliderProps.style === undefined ? opacityStyle : sliderProps.style;
+          const duoSliderProps = this.isIphoneDuo
+            ? { style: [duoSliderStyle, sliderStyle, { flexShrink: 1 }] }
+            : {};
           const sliderBtnProps = {
             iconSize: 18,
             disabled: false,
@@ -242,10 +254,10 @@ class NumberSelectorPopup extends Component {
               style={[{ flexDirection: 'column' }, numberSelectorWrapperStyle]}
               flexDirection="column"
             >
-              <StyledDisplayText style={[opacityStyle, valueStyle]}>
+              <StyledDisplayText style={valueTextStyle}>
                 {`${scaleNumber(scale, this.state.value)}`}
               </StyledDisplayText>
-              <StyledSliderContainer>
+              <StyledSliderContainer style={this.isIphoneDuo ? duoRowStyle : undefined}>
                 {this.renderMinusBtn(sliderBtnProps)}
                 <StyledSlider
                   style={opacityStyle}
@@ -254,6 +266,7 @@ class NumberSelectorPopup extends Component {
                   minimumValue={min}
                   maximumValue={max}
                   {...sliderProps}
+                  {...duoSliderProps}
                   onValueChange={this._handleValueChange}
                   onSlidingComplete={this._handleValueChange}
                 />
@@ -265,9 +278,15 @@ class NumberSelectorPopup extends Component {
         break;
       default:
         content = (
-          <StyledSliderContent style={numberSelectorWrapperStyle}>
+          <StyledSliderContent
+            style={
+              this.isIphoneDuo
+                ? [duoRowStyle, numberSelectorWrapperStyle]
+                : numberSelectorWrapperStyle
+            }
+          >
             {this.renderMinusBtn()}
-            <StyledDisplayText style={[opacityStyle, valueStyle]}>
+            <StyledDisplayText style={valueTextStyle}>
               {`${scaleNumber(scale, this.state.value)}`}
             </StyledDisplayText>
             {this.renderPlusBtn()}

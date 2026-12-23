@@ -134,6 +134,8 @@ export interface IFullViewProps {
 }
 
 export interface IFullViewState {
+  backgroundSize: { width: number; height: number } | null;
+  topBarBottom: number;
   showNotification: boolean;
   showToast: boolean;
   information: Record<string, unknown>;

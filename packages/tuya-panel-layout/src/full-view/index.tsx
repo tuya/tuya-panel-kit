@@ -1,8 +1,9 @@
 import React, { Component } from 'react';
-import { View, Image, Dimensions, StyleSheet, Platform } from 'react-native';
+import { View, Image, Dimensions, StyleSheet, Platform, LayoutChangeEvent } from 'react-native';
 import { Rect } from 'react-native-svg';
 import { TYSdk, Strings } from 'tuya-panel-core';
 import TopBar from 'tuya-panel-topbar';
+import getIphoneDuoLayout, { getIphoneDuoWindow } from 'tuya-panel-topbar/lib/iphoneDuoLayout';
 import { Utils } from 'tuya-panel-utils';
 import { Notification, GlobalToast, LinearGradient, RadialGradient } from 'tuya-panel-kit';
 import OfflineView from '../offline-view';
@@ -36,9 +37,16 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
     reconnectTextStyle: null,
   };
 
-  constructor(props) {
+  private readonly isIphoneDuo: boolean;
+
+  constructor(props: IFullViewProps) {
     super(props);
+    const window = getIphoneDuoWindow();
+    const layout = getIphoneDuoLayout(window);
+    this.isIphoneDuo = !!window;
     this.state = {
+      backgroundSize: null,
+      topBarBottom: layout ? layout.height : TopBar.height,
       showNotification: false,
       showToast: false,
       isShare: false,
@@ -73,6 +81,19 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
     }
   };
 
+  onTopBarLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const topBarBottom = layout.y + layout.height;
+    this.setState(state => (state.topBarBottom === topBarBottom ? null : { topBarBottom }));
+  };
+
+  onBackgroundLayout = ({ nativeEvent: { layout: { width, height } } }: LayoutChangeEvent) => {
+    this.setState(({ backgroundSize }) =>
+      backgroundSize && backgroundSize.width === width && backgroundSize.height === height
+        ? null
+        : { backgroundSize: { width, height } }
+    );
+  };
+
   get topBarMoreIconName() {
     return (
       (TYSdk.devInfo.panelConfig &&
@@ -105,6 +126,11 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
 
   renderBackground(background) {
     const { backgroundStyle } = this.props;
+    const { backgroundSize } = this.state;
+    const gradientStyle = [backgroundSize || styles.gradientStyle, backgroundStyle];
+    const imageStyle = backgroundSize
+      ? [styles.background, backgroundSize, backgroundStyle]
+      : [styles.background, backgroundStyle];
 
     if (typeof background === 'number') {
       return (
@@ -113,7 +139,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
           ref={ref => {
             this.refBackground = ref;
           }}
-          style={[styles.background, backgroundStyle]}
+          style={imageStyle}
           source={background}
         />
       );
@@ -130,7 +156,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
             ref={ref => {
               this.refBackground = ref;
             }}
-            style={[styles.background, backgroundStyle]}
+            style={imageStyle}
             source={{ uri }}
             {...others}
           />
@@ -144,7 +170,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
               ref={ref => {
                 this.refBackground = ref;
               }}
-              style={[styles.gradientStyle, backgroundStyle]}
+              style={gradientStyle}
               {...others}
               stops={stops}
             />
@@ -155,7 +181,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
             ref={ref => {
               this.refBackground = ref;
             }}
-            style={[styles.gradientStyle, backgroundStyle]}
+            style={gradientStyle}
             {...others}
             stops={stops}
           />
@@ -163,13 +189,14 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
       }
 
       const { x1, y1, x2, y2, ...ostops } = background;
+      const { width, height } = backgroundSize ? StyleSheet.flatten(gradientStyle) : Screen;
       if (TYMobile.verSupported('2.5')) {
         return (
           <LinearGradient
             ref={ref => {
               this.refBackground = ref;
             }}
-            style={[styles.gradientStyle, backgroundStyle]}
+            style={gradientStyle}
             // @ts-ignore
             stops={ostops}
             x1={x1}
@@ -177,7 +204,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
             x2={x2}
             y2={y2}
           >
-            <Rect x="0" y="0" height={Screen.height} width={Screen.width} />
+            <Rect x="0" y="0" height={height} width={width} />
           </LinearGradient>
         );
       }
@@ -186,7 +213,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
           ref={ref => {
             this.refBackground = ref;
           }}
-          style={[styles.gradientStyle, backgroundStyle]}
+          style={gradientStyle}
           // @ts-ignore
           stops={ostops}
           x1={x1}
@@ -194,7 +221,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
           x2={x2}
           y2={y2}
         >
-          <Rect x="0" y="0" height={Screen.height} width={Screen.width} />
+          <Rect x="0" y="0" height={height} width={width} />
         </View>
       );
     }
@@ -212,6 +239,8 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
       renderBleOfflineView,
       renderWifiOfflineView,
       reconnectTextStyle,
+      hideTopbar,
+      renderTopBar,
     } = this.props;
     const show = !appOnline || !deviceOnline;
     const tipText = !appOnline
@@ -232,11 +261,16 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
       return null;
     }
 
+    const { topBarBottom } = this.state;
+    const followTopBar = this.isIphoneDuo && !hideTopbar && !renderTopBar;
+    const offlineStyle = followTopBar
+      ? [StyleSheet.absoluteFill, { top: topBarBottom }]
+      : styles.offlineStyle;
     return (
       <OfflineView
-        style={styles.offlineStyle}
+        style={offlineStyle}
         text={tipText}
-        textStyle={styles.offlineText}
+        textStyle={followTopBar ? { paddingBottom: topBarBottom * 2 } : styles.offlineText}
         appOnline={appOnline}
         deviceOnline={deviceOnline}
         capability={capability}
@@ -307,6 +341,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
       return (
         <TopBar
           style={[{ zIndex: 999 }, topbarStyle]}
+          onLayout={this.isIphoneDuo ? this.onTopBarLayout : undefined}
           title={title}
           titleStyle={topbarTextStyle}
           color={color}
@@ -338,6 +373,7 @@ class FullView extends Component<IFullViewProps, IFullViewState> {
         ref={ref => {
           this.refRootView = ref;
         }}
+        onLayout={this.isIphoneDuo ? this.onBackgroundLayout : undefined}
         style={[styles.container, isBgColor && { backgroundColor: background }, style]}
       >
         {this.renderStatusBar()}

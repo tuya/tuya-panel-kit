@@ -1,7 +1,8 @@
 import { Utils } from 'tuya-panel-utils';
-import baseTheme from './base';
+import baseTheme, { dialogDesignWidths } from './base';
 
 const { getTheme } = Utils.ThemeUtils;
+const { get, isNil } = Utils.CoreUtils;
 
 export interface IProps {
   [key: string]: any;
@@ -12,8 +13,26 @@ export interface IProps {
  */
 const d1 = baseTheme.dialog.basic;
 
+function getDialogWidth(props: IProps): number {
+  const { dialogWindowWidth, theme, width } = props;
+  const themedWidth = getTheme(props, 'dialog.width', d1.width);
+  if (!Number.isFinite(dialogWindowWidth) || dialogWindowWidth <= 0) return themedWidth;
+  if (!isNil(width) || !isNil(get(theme, 'dialog.width'))) return themedWidth;
+
+  const type = get(theme, 'dialog.type') || get(theme, 'type', 'light');
+  const widthPath = `dialog.${type}.width`;
+  const variantWidth = get(theme, widthPath);
+  const scale = dialogWindowWidth / 375;
+  if (variantWidth === undefined) return dialogDesignWidths.basic * scale;
+
+  if (variantWidth === get(baseTheme, widthPath)) {
+    return dialogDesignWidths[type as keyof typeof dialogDesignWidths] * scale;
+  }
+  return themedWidth;
+}
+
 export const dialog = {
-  width: (props: IProps): number => getTheme(props, 'dialog.width', d1.width),
+  width: getDialogWidth,
   radius: (props: IProps): number => getTheme(props, 'dialog.radius', d1.radius),
   bgColor: (props: IProps): string => getTheme(props, 'dialog.bg', d1.bg),
   lineColor: (props: IProps): string => getTheme(props, 'dialog.lineColor', d1.lineColor),

@@ -1,9 +1,11 @@
+import React from 'react';
 import { View, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import styled from 'styled-components/native';
 import { RatioUtils } from '../../utils';
 import TYFlatList from '../TYLists/list';
 import TYText from '../TYText';
 import { getDefaultTheme } from '../theme';
+import { getIphoneDuoWindow, IphoneDuoViewport } from '../popup/iphoneDuo';
 
 const { convertX: cx } = RatioUtils;
 
@@ -28,7 +30,7 @@ const {
 /**
  * Common Dialog Variants
  */
-export const StyledContainer = styled(View)`
+const DialogCard = styled(({ dialogWindowWidth, ...props }) => <View {...props} />)`
   width: ${width}px;
   align-self: center;
   align-items: center;
@@ -37,6 +39,16 @@ export const StyledContainer = styled(View)`
   overflow: hidden;
   background-color: ${bgColor};
 `;
+
+export const StyledContainer = props => {
+  if (!getIphoneDuoWindow()) return <DialogCard {...props} />;
+
+  return (
+    <IphoneDuoViewport>
+      {window => <DialogCard {...props} dialogWindowWidth={window.width} />}
+    </IphoneDuoViewport>
+  );
+};
 
 export const StyledHeader = styled(View)`
   align-self: stretch;
