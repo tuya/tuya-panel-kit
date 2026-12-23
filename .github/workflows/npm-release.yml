@@ -1,6 +1,6 @@
 name: Publish npm package
 
-run-name: Publish ${{ inputs.package }} (${{ inputs.channel }}) from ${{ inputs.branch }}
+run-name: Publish ${{ inputs.package }} (${{ inputs.channel }}) from ${{ inputs.pr && format('PR {0}', inputs.pr) || inputs.branch }}
 
 on:
   workflow_dispatch:
@@ -12,10 +12,14 @@ on:
         options: [beta, release]
         default: beta
       branch:
-        description: Source branch (release requires main); run the workflow itself from main
+        description: Source branch (ignored when pr is set; release requires main)
         required: true
         type: string
         default: main
+      pr:
+        description: 'Optional PR number, e.g. 205 (beta only; supports forks; overrides branch)'
+        required: false
+        type: string
       package:
         description: One workspace npm package name
         required: true
@@ -34,26 +38,25 @@ concurrency:
   group: npm-publish
   cancel-in-progress: false
 
+env:
+  CHANNEL: ${{ inputs.channel }}
+  SOURCE_BRANCH: ${{ inputs.branch }}
+  PR_NUMBER: ${{ inputs.pr }}
+  PACKAGE_NAME: ${{ inputs.package }}
+  RELEASE_VERSION: ${{ inputs.version }}
+
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CHANNEL: ${{ inputs.channel }}
-      SOURCE_BRANCH: ${{ inputs.branch }}
-      PACKAGE_NAME: ${{ inputs.package }}
-      RELEASE_VERSION: ${{ inputs.version }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.source.outputs.sha }}
     steps:
-      - name: Validate source branch
+      - name: Require workflow from main
         shell: bash
         run: |
           test "$GITHUB_REF" = refs/heads/main || { echo 'Run workflow from main'; exit 1; }
-          git check-ref-format "refs/heads/$SOURCE_BRANCH"
-          case "$CHANNEL" in
-            beta) ;;
-            release) test "$SOURCE_BRANCH" = main || { echo 'Stable releases require main'; exit 1; } ;;
-            *) exit 1 ;;
-          esac
 
       - name: Checkout release tooling from main
         uses: actions/checkout@v4
@@ -62,14 +65,22 @@ jobs:
           path: release-control
           persist-credentials: false
 
-      - name: Resolve source branch to a commit
+      - name: Resolve branch or PR head to a commit
         id: source
         working-directory: release-control
         shell: bash
         run: |
-          sha=$(git ls-remote --exit-code origin "refs/heads/$SOURCE_BRANCH" | cut -f1)
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Branch not found or ambiguous'; exit 1; }
+          source_ref=$(node --input-type=module <<'NODE'
+          import { validateSource } from './.github/scripts/release.mjs';
+          const { CHANNEL, GITHUB_REF, SOURCE_BRANCH, PR_NUMBER } = process.env;
+          console.log(validateSource(CHANNEL, GITHUB_REF, SOURCE_BRANCH, PR_NUMBER));
+          NODE
+          )
+          git check-ref-format "$source_ref"
+          sha=$(git ls-remote --exit-code origin "$source_ref" | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Branch or PR not found or ambiguous'; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "Source: $source_ref" "Source commit: $sha" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout package source
         uses: actions/checkout@v4
@@ -81,7 +92,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: https://registry.npmjs.org
 
       - name: Test release tooling
         run: node --test release-control/.github/scripts/release.test.mjs
@@ -109,23 +119,62 @@ jobs:
         working-directory: source
         run: yarn lerna run build --scope "$PACKAGE_NAME" --include-dependencies --stream
 
-      - name: Inspect publish tarball
+      - name: Pack built package without lifecycle scripts
         working-directory: source/${{ steps.version.outputs.directory }}
-        run: npm pack --dry-run --ignore-scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm-package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-package"
 
-      - name: Publish to npm
-        working-directory: source/${{ steps.version.outputs.directory }}
+      - name: Upload built package
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/npm-package/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  # A fresh runner keeps npm credentials away from fork code and install/build scripts.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: artifact
+
+      - name: Verify package and version before publishing
+        env:
+          PUBLISHED_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          packages=(artifact/*.tgz)
+          test "${#packages[@]}" -eq 1 && test -f "${packages[0]}"
+          node .github/scripts/release.mjs --verify-tarball "${packages[0]}"
+
+      - name: Publish package without executing PR scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          DIST_TAG: ${{ steps.version.outputs.tag }}
         run: |
           test -n "$NODE_AUTH_TOKEN" || { echo 'Configure the NPM_TOKEN repository secret'; exit 1; }
-          npm publish --access public --tag "$DIST_TAG" --registry=https://registry.npmjs.org
+          if [ "$CHANNEL" = beta ]; then tag=beta; else tag=latest; fi
+          packages=(artifact/*.tgz)
+          npm publish "${packages[0]}" --ignore-scripts --access public --tag "$tag" --registry=https://registry.npmjs.org
 
       - name: Record published version
         env:
-          PUBLISHED_VERSION: ${{ steps.version.outputs.version }}
-          DIST_TAG: ${{ steps.version.outputs.tag }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          PUBLISHED_VERSION: ${{ needs.build.outputs.version }}
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
         run: |
-          printf '%s\n' "Published: $PACKAGE_NAME@$PUBLISHED_VERSION" "npm tag: $DIST_TAG" "Source commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "Published: $PACKAGE_NAME@$PUBLISHED_VERSION" "Channel: $CHANNEL" "PR: $PR_NUMBER" "Source commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
