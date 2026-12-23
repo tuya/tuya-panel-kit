@@ -1,0 +1,19 @@
+.github/workflows/npm-release.yml
+  s_8e9238fc9542a7::t_9b9153dad4ae34 162,172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "02ca8556e8fb5279dcf70ca43ef374f36a98da1f",
+  "prompts": {},
+  "sessions": {
+    "s_8e9238fc9542a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a1fc-6361-7131-9d78-1607865cb1c7",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "muhai <muhai.li@tuya.com>"
+    }
+  }
+}
