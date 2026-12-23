@@ -232,7 +232,6 @@ class NumberSelectorPopup extends Component {
       ...sliderProps
     } = this.props;
     const opacityStyle = { opacity: switchValue ? 1 : 0.6 };
-    const sliderStyle = sliderProps.style === undefined ? opacityStyle : sliderProps.style;
     const valueTextStyle = this.isIphoneDuo
       ? [opacityStyle, duoDisplayStyle, valueStyle]
       : [opacityStyle, valueStyle];
@@ -240,6 +239,10 @@ class NumberSelectorPopup extends Component {
     switch (type) {
       case 'slider':
         {
+          const sliderStyle = sliderProps.style === undefined ? opacityStyle : sliderProps.style;
+          const duoSliderProps = this.isIphoneDuo
+            ? { style: [duoSliderStyle, sliderStyle, { flexShrink: 1 }] }
+            : {};
           const sliderBtnProps = {
             iconSize: 18,
             disabled: false,
@@ -257,16 +260,13 @@ class NumberSelectorPopup extends Component {
               <StyledSliderContainer style={this.isIphoneDuo ? duoRowStyle : undefined}>
                 {this.renderMinusBtn(sliderBtnProps)}
                 <StyledSlider
+                  style={opacityStyle}
                   value={this.state.value}
                   stepValue={step}
                   minimumValue={min}
                   maximumValue={max}
                   {...sliderProps}
-                  style={
-                    this.isIphoneDuo
-                      ? [duoSliderStyle, sliderStyle, { flexShrink: 1 }]
-                      : sliderStyle
-                  }
+                  {...duoSliderProps}
                   onValueChange={this._handleValueChange}
                   onSlidingComplete={this._handleValueChange}
                 />
