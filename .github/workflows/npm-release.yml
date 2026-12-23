@@ -1,0 +1,131 @@
+name: Publish npm package
+
+run-name: Publish ${{ inputs.package }} (${{ inputs.channel }}) from ${{ inputs.branch }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        type: choice
+        options: [beta, release]
+        default: beta
+      branch:
+        description: Source branch (release requires main); run the workflow itself from main
+        required: true
+        type: string
+        default: main
+      package:
+        description: One workspace npm package name
+        required: true
+        type: string
+        default: tuya-panel-kit
+      version:
+        description: 'Beta: empty = npm stable + -beta.N, or X.Y.Z-beta.N; release: required X.Y.Z'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize beta and stable publishing, including different source branches.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      SOURCE_BRANCH: ${{ inputs.branch }}
+      PACKAGE_NAME: ${{ inputs.package }}
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Validate source branch
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo 'Run workflow from main'; exit 1; }
+          git check-ref-format "refs/heads/$SOURCE_BRANCH"
+          case "$CHANNEL" in
+            beta) ;;
+            release) test "$SOURCE_BRANCH" = main || { echo 'Stable releases require main'; exit 1; } ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Checkout release tooling from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: release-control
+          persist-credentials: false
+
+      - name: Resolve source branch to a commit
+        id: source
+        working-directory: release-control
+        shell: bash
+        run: |
+          sha=$(git ls-remote --exit-code origin "refs/heads/$SOURCE_BRANCH" | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Branch not found or ambiguous'; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout package source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+
+      - name: Test release tooling
+        run: node --test release-control/.github/scripts/release.test.mjs
+
+      - name: Prepare legacy dependency registry
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { normalizeLock } from './release-control/.github/scripts/release.mjs';
+          writeFileSync('source/yarn.lock', normalizeLock(readFileSync('source/yarn.lock', 'utf8')));
+          writeFileSync('source/.npmrc', 'registry=https://registry.npmjs.org\n');
+          NODE
+
+      - name: Install dependencies
+        working-directory: source
+        run: |
+          npm install --global yarn@1.22.22 --force
+          yarn install --frozen-lockfile --non-interactive --registry=https://registry.npmjs.org
+
+      - name: Resolve and set publish version
+        id: version
+        run: node release-control/.github/scripts/release.mjs source
+
+      - name: Build package and workspace dependencies
+        working-directory: source
+        run: yarn lerna run build --scope "$PACKAGE_NAME" --include-dependencies --stream
+
+      - name: Inspect publish tarball
+        working-directory: source/${{ steps.version.outputs.directory }}
+        run: npm pack --dry-run --ignore-scripts
+
+      - name: Publish to npm
+        working-directory: source/${{ steps.version.outputs.directory }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          test -n "$NODE_AUTH_TOKEN" || { echo 'Configure the NPM_TOKEN repository secret'; exit 1; }
+          npm publish --access public --tag "$DIST_TAG" --registry=https://registry.npmjs.org
+
+      - name: Record published version
+        env:
+          PUBLISHED_VERSION: ${{ steps.version.outputs.version }}
+          DIST_TAG: ${{ steps.version.outputs.tag }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          printf '%s\n' "Published: $PACKAGE_NAME@$PUBLISHED_VERSION" "npm tag: $DIST_TAG" "Source commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
